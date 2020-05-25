@@ -1,0 +1,143 @@
+Notes, problems, and exercises proposed by os-dev book.
+
+# Chapter 2 - Computer Architecture and the Boot Process
+
+The first program that is executed on the computer is the BIOS (Basic Input-Output System)
+this program is stored in the CPU supplied by the Hardware manufacturer.
+It provides us with basic ways to communicate with the hardware in place.
+
+The BIOS also cycles along the boot sector of every storage device connected to the computer and transfers control of the computer to the boot sector once if finds the magic number (`0xaa55`) at the last two bytes of the first boot sector found.
+
+The __Boot Sector__ is the first block of memory in a hard drive or media storage device.
+
+The simplest boot sector we can write is one covered in 0 from address 0x0 to the 510 byte disk sector and write the magic number at the end of the boot sector.
+```
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+***
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa
+```
+The magic BIOS number  was  earlier  described  as  the  16-bit  value `0xaa55` but  in  our  boot  sector  was written as the consecutive bytes `0x55` and `0xaa`.
+This is because the `x86` architecture handles multi-byte values in `little-endian` format, whereby less significant bytes proceed more significant bytes, which is contrary to our familiar numbering system.
+
+# Chapter 3 - Boot-sector Programming (In 16-bit real mode)
+
+The program below is the simplest boot sector program we can create.
+It tells the BIOS it is a valid boot sector (Last word of boot sector)
+and stays on a infinite loop.
+
+Remember the BIOS does not sequentially load the instructions of the first boot sector.
+Rather, it jumps directly to the last Word, and checks if the `0xaa55` magic word is present.
+If it is, it executes the code from the beginning of the boot sector.
+
+```
+;
+; A simple  boot  sector  program  that  loops  forever.
+;
+loop:                     ; Define a label , "loop", that  will  allow
+                          ; us to jump  back to it , forever.
+  jmp  loop               ; Use a simple  CPU  instruction  that  jumps
+                          ; to a new  memory  address  to  continue  execution.
+                          ; In our case , jump to the  address  of the  current
+                          ; instruction.
+times  510-($-$$) db 0    ; When  compiled , our  program  must  fit  into  512 bytes ,
+                          ; with  the  last  two  bytes  being  the  magic  number ,
+                          ; so here , tell  our  assembly  compiler  to pad  out  our
+                          ; program  with  enough  zero  bytes (db 0) to  bring  us to the
+                          ; 510th  byte.
+dw 0xaa55                 ; Last  two  bytes (one  word) form  the  magic  number 
+                          ; so BIOS  knows  we are a boot  sector.
+```
+
+When the program above is compiled, `nasm boot_sect.asm -f bin -o boot_sect.bin` the binary file it generates will contain:
+
+```
+ eb fe 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+*
+ 00 00 00 00 00 00 00 00 00 00 00 00 00 00 55 aa
+```
+
+Which contains the initial instructions (Infinite loop) at the begging and the magic Word at the end.
+
+## Interrupts
+
+In order to write to screen, we have to know about Interrupts.
+
+Interrupts are a mechanism that allow the CPU temporarily to halt what it is doing and run  some  other,  higher-priority  instructions  before  returning  to  the  original  task.
+An interrupt could be raised either by a software instruction (e.g.int 0x10 (Print to screen)) or by some hardware device that requires high-priority action (e.g. to read some incoming data from a network device).
+
+Each interrupt is represented by a unique number that is an index to the interrupt vector, a table initially set up by BIOS at the start of memory (i.e.  at physical address 0x0) that contains address pointers to interrupt service routines(ISRs).
+An ISR is simply a sequence of machine instructions,  much like our boot sector code,  that deals with a specific interrupt (e.g.  perhaps to read new data from a disk drive or from a network card)
+
+## Print strings - question 4
+
+Jumping foreword, we can create a simple boot sector program that prints strings.
+
+The below file is in charge of printing the strings. 
+It contains the functions needed for the task.
+
+```
+; Function to print a string
+
+print_string:
+  pusha              ; Push all the register values to the stack
+print:
+  mov al, [bx]       ; Move the contents of the BX register to the al, so we can print
+  cmp al, 0          ; Compare to 0. If it's not 0, go to print again
+  je end             ; If the value pointed by the bx register is 0, we have reached the end of the string
+  mov ah, 0x0e       ; BIOS tele-type output
+  int 0x10           ; Print the contents of the al register
+  add bx, 1          ; Increase bx address pointer, this will go to the next character on the string
+  jmp print          ; Next iteration!
+
+end:
+  jmp print_CR
+  jmp print_new_line
+  popa               ; pop all registers and return to original address.
+  ret
+
+print_new_line:
+  mov al, 10         ; Print carriage return
+  mov ah, 0x0e       ; BIOS tele-type output
+  int 0x10           ; Print the contents of the al register
+  ret
+
+print_CR:
+  mov al, 13         ; Print carriage return
+  mov ah, 0x0e       ; BIOS tele-type output
+  int 0x10           ; Print the contents of the al register
+  ret
+
+  
+```
+
+Now, we have to write the `main` program, the one that actually handles the functions and prints the code.
+
+```
+;
+; A boot sector that prints a string using our function.
+;
+[org 0x7c00]    ; Tell the assembler where this code will be loaded
+
+  mov bx, HELLO_MSG          ; Use BX as a parameter to our function, so
+  call print_string          ; we can specify the address of a string.
+
+  mov bx, GOODBYE_MSG
+  call print_string
+
+  jmp $                      ; Hang
+
+%include "print_string.asm"  ; Loads the contents of the file and pastes it in this location
+
+; Data
+HELLO_MSG:
+  db "Hello, World!", 0      ; The 0 at the end tells the routine when the stop printing characters
+
+GOODBYE_MSG:
+  db "Goodbye!", 0 
+
+jmp $                        ; Padding  and  magic  number.
+times  510-($-$$) db 0       ; Populate the rest of the sector with 0 until the 510 byte.
+dw 0xaa55                    ; Write the magic word on the last Word of the sector
+```
