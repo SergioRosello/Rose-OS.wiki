@@ -141,3 +141,21 @@ jmp $                        ; Padding  and  magic  number.
 times  510-($-$$) db 0       ; Populate the rest of the sector with 0 until the 510 byte.
 dw 0xaa55                    ; Write the magic word on the last Word of the sector
 ```
+## Segmentation
+
+in 16-bit real mode, processor can only access 16-bit registers.
+The maximum size of the registers is 16 bits, which means that the highest address we can reference in an instruction is 0xffff. (64KB)
+To access a wider range of memory locations, we use Registers.
+Segment-based addressing allows us to reach further into memory, up to a little over 1 MB (0xffff * 16 + 0xffff)
+There are several registers, each for a specific type of data. (Called segment registers)
+
+* _cs_ : Code segment
+* _ds_ : Data segment
+* _ss_ : Stack segment
+* _es_ : Extra segment
+
+To calculate the real location of some data on disk, we have to multiply the segment base address * 16 (16-bit registers) and add the data value stored in the instruction.
+
+if we set `ds` to `0x4d` and then issue the statement `mov ax, [0x20]`, the value stored in ax will actually be loaded from address `0x4d0` (16 * 0x4d + 0x20).
+
+Just because we can store a literal address directly into a general purpose register (e.g. `mov ax, 0x1234` or `mov cx, 0xdf`), it doesn’t mean we can do the same with every type of register, such as segment registers; and so, we must take an additional step to transfer the value via a general purpose register.
