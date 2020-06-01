@@ -159,3 +159,68 @@ To calculate the real location of some data on disk, we have to multiply the seg
 if we set `ds` to `0x4d` and then issue the statement `mov ax, [0x20]`, the value stored in ax will actually be loaded from address `0x4d0` (16 * 0x4d + 0x20).
 
 Just because we can store a literal address directly into a general purpose register (e.g. `mov ax, 0x1234` or `mov cx, 0xdf`), it doesn’t mean we can do the same with every type of register, such as segment registers; and so, we must take an additional step to transfer the value via a general purpose register.
+
+Suppose  that  the programmer wanted to store the value of `ax` at the address `0x4fe56`.
+Without segment-based addressing, the best the programmer could do is this: 
+
+`mov [0xffff], ax` 
+
+which falls way short of the intended address.
+Whereby, using a segment register, the task could be achieved as follows: 
+
+```
+mov bx, 0x4000
+mov es, bx
+mov [es:0xfe56], ax
+```
+
+# Chapter 4 - Entering 32-bit Protected Mode
+
+the global descriptor table(GDT) is a complex data structure in memory which defines memory segments and their protected-mode attributes.
+It is programmed in assembly.
+We don't have access to BIOS routines, as they are programmed to work in 16-bit real mode, not in 32-bit protected mode.
+Therefore, a 32-bit OS has to provide it's own device drivers.
+
+Print a string in 32-bit mode, without BIOS routines.
+
+```
+[bits 32]
+
+; Define some constants
+VIDEO_MEMORY equ 0xb8000
+WHITE_ON_BLAVK equ 0x0f
+
+; Prints a null-terminated string pointed to by EDX
+print_string_pm:
+  pusha
+  mov edx, VIDEO_MEMORY   ; Set edx to the start of vid mem.
+
+print_string_pm_loop:
+  mov al, [ebx]           ; Store the char at EBX in AL
+  mov ah, WHITE_ON_BLAVK  ; Store the attributes in AH
+
+  cmp al, 0               ; If (al == 0), at end of string, so
+  je print_string_pm_done ; Jump to done
+
+  mov [edx], ax           ; Store char and attributes at current character cell.
+                          ; The connected video device will read memory locations (Cells).
+                          ; In one location it stores the ascii value of the character to 
+                          ; print, and in the next location, it stores it's attributes
+  
+  add ebx, 1              ; Increment EBX to the next char in string
+                          ; A string predefined earlier in the program
+  add edx, 2              ; Move to next character cell in vic mem
+                          ; Go to the next second address (ascii code + attributes)
+
+  jmp print_string_pm_loop ; Loop around to print the next character
+
+print_string_pm_done:
+  popa
+  ret                     ; Returns from the function
+```
+In 32-bit mode, a segment register becomes an index to a particular segment descriptor(SD) in the GDT.
+A segment descriptor is an 8-byte structure that defines the following properties of a protected-mode segment:
+
+* Base address (32 bits), which defines where the segment begins in physical memory
+* Segment Limit (20 bits), which defines the size of the segment
+* Various  flags,  which  affect  how  the  CPU  interprets  the  segment,  such  as  the privilege level of code that runs within it or whether it is read or write-only.
