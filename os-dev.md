@@ -224,3 +224,15 @@ A segment descriptor is an 8-byte structure that defines the following propertie
 * Base address (32 bits), which defines where the segment begins in physical memory
 * Segment Limit (20 bits), which defines the size of the segment
 * Various  flags,  which  affect  how  the  CPU  interprets  the  segment,  such  as  the privilege level of code that runs within it or whether it is read or write-only.
+
+# 5. Writing, Building and Loading your Kernel
+
+To transform C code to assembly code, we first have to compile and link it first.
+The process of compilation generates a annotated pseudo-binary, which then has to be linked with other parts of the program to be created.
+
+The commands:
+
+* Compilation:
+    * `gcc -ffreestanding -c <C_program_file.c> -o <Object_file.o>`
+* Linking
+    * `ld -o <Binary_file> -Ttext 0x0 --oformat binary <Object_file.o>`
